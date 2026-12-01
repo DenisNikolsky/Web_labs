@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf8ef">
+  <title>Игра 2048</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="2048 - на главную">2048<span>.</span></a>
+      <div class="top-actions">
+        <button class="button button-light" id="leadersButton" type="button">Таблица лидеров</button>
+        <button class="button button-light" id="newGameButton" type="button">Новая игра</button>
+      </div>
+    </header>
+
+    <section class="intro">
+      <div>
+        <p class="eyebrow">КЛАССИЧЕСКАЯ ГОЛОВОЛОМКА</p>
+        <h1>Собери <span>2048</span></h1>
+        <p class="subtitle">Соединяй одинаковые плитки и доберись до заветного числа.</p>
+      </div>
+      <div class="scores" aria-label="Счёт игры">
+        <div class="score-card"><span>СЧЁТ</span><strong id="score">0</strong></div>
+        <div class="score-card"><span>ЛУЧШИЙ</span><strong id="bestScore">0</strong></div>
+      </div>
+    </section>
+
+    <section class="game-section" aria-label="Игровая область">
+      <div class="game-toolbar">
+        <p>Твой ход - <strong>твой результат.</strong></p>
+        <button class="button button-dark" id="undoButton" type="button">↶ Отменить ход</button>
+      </div>
+      <div class="board-wrap">
+        <div class="board" id="board" role="grid" aria-label="Игровое поле 4 на 4"></div>
+        <div class="overlay hidden" id="gameOverlay">
+          <div class="dialog">
+            <p class="eyebrow">ИГРА ОКОНЧЕНА</p>
+            <h2>Больше нет ходов</h2>
+            <p class="dialog-copy" id="finalScore">Твой результат: 0 очков</p>
+            <form id="recordForm">
+              <label for="playerName">Запиши своё имя в таблицу лидеров</label>
+              <input id="playerName" name="playerName" maxlength="20" autocomplete="name" placeholder="Например, Алекс" required>
+              <button class="button button-dark full" type="submit">Сохранить результат</button>
+            </form>
+            <p class="saved-message hidden" id="savedMessage" role="status">✓ Твой рекорд сохранён</p>
+            <button class="button button-light full" id="restartFromOverlay" type="button">Начать заново</button>
+          </div>
+        </div>
+      </div>
+      <div class="mobile-controls" id="mobileControls" aria-label="Управление">
+        <button type="button" data-direction="up" aria-label="Вверх">↑</button>
+        <div>
+          <button type="button" data-direction="left" aria-label="Влево">←</button>
+          <button type="button" data-direction="down" aria-label="Вниз">↓</button>
+          <button type="button" data-direction="right" aria-label="Вправо">→</button>
+        </div>
+      </div>
+      <p class="hint"><span class="desktop-hint">Управление: стрелки на клавиатуре</span><span class="mobile-hint">Свайпай по полю или используй кнопки</span> · Объединяй одинаковые плитки</p>
+    </section>
+
+    <footer>
+      <span>2048 / Моя 5 лабораторная работа (убейте меня)</span>
+      <span>Состояние игры сохраняется автоматически</span>
+    </footer>
+  </main>
+
+  <div class="modal hidden" id="leadersModal" role="dialog" aria-modal="true" aria-labelledby="leadersTitle">
+    <div class="modal-card">
+      <div class="modal-heading">
+        <div><p class="eyebrow">РЕЗУЛЬТАТЫ ИГРОКОВ</p><h2 id="leadersTitle">Таблица лидеров</h2></div>
+        <button class="close-button" id="closeLeaders" type="button" aria-label="Закрыть">×</button>
+      </div>
+      <div class="leader-table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Игрок</th><th>Очки</th><th>Дата</th></tr></thead>
+          <tbody id="leaderRows"></tbody>
+        </table>
+        <p class="empty-state" id="emptyLeaders">Пока нет сохранённых результатов. Стань первым!</p>
+      </div>
+      <button class="button button-dark full" id="closeLeadersBottom" type="button">Вернуться в игру</button>
+    </div>
+  </div>
+</body>
+</html>
