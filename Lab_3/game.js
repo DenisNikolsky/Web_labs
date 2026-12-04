@@ -11,6 +11,7 @@
   let history = [];
   let gameOver = false;
   let recordSaved = false;
+  let isAnimating = false;
 
   const emptyBoard = () => Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
   const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -45,6 +46,8 @@
   }
 
   function newGame() {
+    isAnimating = false;
+    boardEl.querySelectorAll('[data-floating-tile="true"]').forEach(tile => tile.remove());
     board = emptyBoard(); score = 0; history = []; gameOver = false; recordSaved = false;
     addRandomTiles(1 + randomInt(3));
     $("gameOverlay").classList.add("hidden");
@@ -55,9 +58,10 @@
 
   function render() {
     boardEl.innerHTML = "";
-    board.forEach((row, r) => row.forEach((value, c) => {
+    board.forEach((row) => row.forEach((value) => {
       const cell = document.createElement("div");
-      cell.className = "cell"; cell.setAttribute("role", "gridcell");
+      cell.className = "cell";
+      cell.setAttribute("role", "gridcell");
       cell.setAttribute("aria-label", value ? String(value) : "Пустая клетка");
       if (value) {
         const tile = document.createElement("div");
@@ -74,54 +78,183 @@
     $("mobileControls").classList.toggle("hidden", gameOver);
   }
 
-  function collapseLine(line) {
-    const compact = line.filter(Boolean);
+  // Animate visual copies over the board. The logical board is updated immediately,
+  // while these copies travel from the old cells to the new cells. For merges,
+  // both source tiles fly into the same destination and the merged tile appears last.
+  function animateMove(transitions, oldRects) {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const duration = reduced ? 180 : 420;
+    const boardRect = boardEl.getBoundingClientRect();
+    // Keep a stable reference to the 16 grid cells: floating animation layers
+    // are appended to #board while this loop runs and must not shift cell indexes.
+    const cells = Array.from(boardEl.children).slice(0, SIZE * SIZE);
+    const jobs = [];
+
+    transitions.forEach(item => {
+      const targetCell = cells[item.to[0] * SIZE + item.to[1]];
+      const targetTile = targetCell?.querySelector(".tile");
+      if (!targetTile) return;
+
+      const targetRect = targetCell.getBoundingClientRect();
+      const sources = item.sources
+        .map(([r, c]) => ({ rect: oldRects.get(`${r}-${c}`) }))
+        .filter(source => source.rect);
+      const isMerge = item.sources.length === 2;
+      const hasTravel = sources.some(source =>
+        Math.abs(source.rect.left - targetRect.left) > 1 ||
+        Math.abs(source.rect.top - targetRect.top) > 1
+      );
+      if (!hasTravel && !isMerge) return;
+
+      targetTile.style.opacity = "0";
+      const animations = [];
+      sources.forEach((source, index) => {
+        const floating = document.createElement("div");
+        const sourceValue = isMerge ? item.value / 2 : item.value;
+        floating.dataset.floatingTile = "true";
+        floating.className = "tile " + (sourceValue <= 2048 ? `tile-${sourceValue}` : "tile-super");
+        floating.textContent = sourceValue;
+        const startX = source.rect.left - boardRect.left;
+        const startY = source.rect.top - boardRect.top;
+        const endX = targetRect.left - boardRect.left;
+        const endY = targetRect.top - boardRect.top;
+        Object.assign(floating.style, {
+          position: "absolute",
+          left: `${startX}px`,
+          top: `${startY}px`,
+          width: `${source.rect.width}px`,
+          height: `${source.rect.height}px`,
+          margin: "0",
+          zIndex: "20",
+          pointerEvents: "none",
+          opacity: "1"
+        });
+        boardEl.appendChild(floating);
+
+        // The two merging tiles converge on the same cell; the slight stagger
+        // makes both partners perceptible instead of looking like an instant swap.
+        const delay = isMerge && index === 1 && !reduced ? 35 : 0;
+        const animation = floating.animate([
+          { left: `${startX}px`, top: `${startY}px`, transform: "scale(1)", opacity: 1 },
+          { left: `${endX}px`, top: `${endY}px`, transform: `scale(${isMerge ? 0.72 : 1})`, opacity: isMerge ? 0.35 : 1 }
+        ], {
+          duration,
+          delay,
+          easing: "cubic-bezier(.18,.72,.25,1)",
+          fill: "forwards"
+        });
+        animations.push(animation);
+        jobs.push(animation.finished.catch(() => {}));
+        animation.onfinish = () => floating.remove();
+      });
+
+      Promise.all(animations.map(animation => animation.finished.catch(() => {}))).then(() => {
+        targetTile.style.opacity = "1";
+        if (isMerge && !reduced) {
+          targetTile.animate(
+            [
+              { transform: "scale(.72)", filter: "brightness(1.12)" },
+              { transform: "scale(1.16)", filter: "brightness(1.08)" },
+              { transform: "scale(1)", filter: "brightness(1)" }
+            ],
+            { duration: 210, easing: "cubic-bezier(.2,.8,.2,1)" }
+          );
+        }
+      });
+    });
+
+    Promise.all(jobs).then(() => {
+      // Let the merged tile's pop finish before accepting the next keyboard move.
+      window.setTimeout(() => { isAnimating = false; }, reduced ? 100 : 250);
+    });
+    if (!jobs.length) isAnimating = false;
+  }
+
+  function coordinate(lineIndex, position, direction) {
+    if (direction === "left") return [lineIndex, position];
+    if (direction === "right") return [lineIndex, SIZE - 1 - position];
+    if (direction === "up") return [position, lineIndex];
+    return [SIZE - 1 - position, lineIndex];
+  }
+
+  function collapseLine(line, lineIndex, direction) {
+    const compact = [];
+    line.forEach((value, index) => {
+      if (value) compact.push({ value, source: coordinate(lineIndex, index, direction) });
+    });
     const result = [];
+    const animations = [];
     let gained = 0;
     for (let i = 0; i < compact.length; i++) {
-      if (compact[i] === compact[i + 1]) {
-        const merged = compact[i] * 2;
-        result.push(merged); gained += merged; i++;
-      } else result.push(compact[i]);
+      const first = compact[i];
+      if (first.value === compact[i + 1]?.value) {
+        const second = compact[i + 1];
+        const merged = first.value * 2;
+        const target = coordinate(lineIndex, result.length, direction);
+        result.push(merged);
+        animations.push({ value: merged, sources: [first.source, second.source], to: target });
+        gained += merged;
+        i++;
+      } else {
+        const target = coordinate(lineIndex, result.length, direction);
+        result.push(first.value);
+        animations.push({ value: first.value, sources: [first.source], to: target });
+      }
     }
     while (result.length < SIZE) result.push(0);
-    return { line: result, gained };
+    return { line: result, gained, animations };
   }
 
   function move(direction) {
-    if (gameOver) return;
+    if (gameOver || isAnimating) return;
     const before = clone(board);
+    const oldRects = new Map();
+    Array.from(boardEl.children).forEach((cell, index) => {
+      const tile = cell.querySelector(".tile");
+      if (tile) oldRects.set(`${Math.floor(index / SIZE)}-${index % SIZE}`, tile.getBoundingClientRect());
+    });
     const oldScore = score;
     let gained = 0;
     const next = emptyBoard();
+    const animations = [];
 
     for (let i = 0; i < SIZE; i++) {
-      let line;
-      if (direction === "left" || direction === "right") {
-        line = [...board[i]];
-        if (direction === "right") line.reverse();
-      } else {
-        line = board.map(row => row[i]);
-        if (direction === "down") line.reverse();
-      }
-      const collapsed = collapseLine(line);
+      const line = Array.from({ length: SIZE }, (_, position) => {
+        const [r, c] = coordinate(i, position, direction);
+        return board[r][c];
+      });
+      const collapsed = collapseLine(line, i, direction);
       gained += collapsed.gained;
-      let output = collapsed.line;
-      if ((direction === "right" || direction === "down")) output = [...output].reverse();
-      for (let j = 0; j < SIZE; j++) {
-        if (direction === "left" || direction === "right") next[i][j] = output[j];
-        else next[j][i] = output[j];
-      }
+      animations.push(...collapsed.animations);
+      collapsed.line.forEach((value, position) => {
+        const [r, c] = coordinate(i, position, direction);
+        next[r][c] = value;
+      });
     }
 
     if (JSON.stringify(before) === JSON.stringify(next)) return;
+    isAnimating = true;
     history.push({ board: before, score: oldScore });
     if (history.length > 100) history.shift();
     board = next; score += gained; best = Math.max(best, score);
+    // New tiles are added after the movement animation has been prepared.
+    const previousBoard = clone(board);
     addRandomTiles(1 + randomInt(2));
+    const spawned = [];
+    board.forEach((row, r) => row.forEach((value, c) => {
+      if (value && previousBoard[r][c] === 0) spawned.push([r, c]);
+    }));
     gameOver = !canMove();
     render();
-    if (gameOver) showGameOver();
+    animateMove(animations, oldRects);
+    spawned.forEach(([r, c]) => {
+      const tile = boardEl.children[r * SIZE + c]?.querySelector(".tile");
+      if (tile) tile.animate(
+        [{ opacity: 0, transform: "scale(.45)" }, { opacity: 1, transform: "scale(1)" }],
+        { duration: 190, easing: "cubic-bezier(.2,.8,.2,1)" }
+      );
+    });
+    if (gameOver) window.setTimeout(showGameOver, 360);
     saveState();
   }
 
@@ -135,7 +268,7 @@
   }
 
   function undo() {
-    if (!history.length || gameOver) return;
+    if (!history.length || gameOver || isAnimating) return;
     const previous = history.pop();
     board = previous.board; score = previous.score; gameOver = false;
     render(); saveState();

@@ -4,31 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#faf8ef">
-  <title>Игра 2048</title>
+  <title>2048 — игра</title>
   <link rel="stylesheet" href="styles.css">
   <script src="game.js" defer></script>
 </head>
 <body>
-  
-    <a href="../" style="
-    position: fixed;
-    bottom: 20px;
-    right: 20px;
-    padding: 10px 16px;
-    background-color: #24292f;
-    color: #ffffff;
-    text-decoration: none;
-    border-radius: 8px;
-    font-family: sans-serif;
-    font-size: 14px;
-    box-shadow: 0 3px 8px rgba(0,0,0,0.2);
-    z-index: 9999;
-    ">← В главное меню</a>
-
-
   <main class="app">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="2048 - на главную">2048<span>.</span></a>
+      <a class="brand" href="#" aria-label="2048 — на главную">2048<span>.</span></a>
       <div class="top-actions">
         <button class="button button-light" id="leadersButton" type="button">Таблица лидеров</button>
         <button class="button button-light" id="newGameButton" type="button">Новая игра</button>
@@ -49,7 +32,7 @@
 
     <section class="game-section" aria-label="Игровая область">
       <div class="game-toolbar">
-        <p>Твой ход - <strong>твой результат.</strong></p>
+        <p>Твой ход — <strong>твой результат.</strong></p>
         <button class="button button-dark" id="undoButton" type="button">↶ Отменить ход</button>
       </div>
       <div class="board-wrap">
@@ -81,7 +64,7 @@
     </section>
 
     <footer>
-      <span>2048 / Моя 5 лабораторная работа (убейте меня)</span>
+      <span>2048 / Лабораторная работа</span>
       <span>Состояние игры сохраняется автоматически</span>
     </footer>
   </main>
